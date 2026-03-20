@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能待办 + 便签</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4F46E5',
+                        secondary: '#EC4899',
+                        success: '#10B981',
+                        warning: '#F59E0B',
+                        danger: '#EF4444',
+                        dark: '#1E293B',
+                        light: '#F8FAFC'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .card-hover {
+                @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1;
+            }
+            .btn {
+                @apply px-4 py-2 rounded-lg font-medium transition-all duration-200;
+            }
+            .btn-primary {
+                @apply bg-primary text-white hover:bg-primary/90;
+            }
+            .btn-secondary {
+                @apply bg-secondary text-white hover:bg-secondary/90;
+            }
+            .btn-success {
+                @apply bg-success text-white hover:bg-success/90;
+            }
+            .btn-danger {
+                @apply bg-danger text-white hover:bg-danger/90;
+            }
+            .input-field {
+                @apply w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary;
+            }
+            .overdue {
+                @apply border-l-4 border-danger;
+            }
+        }
+    </style>
+</head>
+<body class="bg-light min-h-screen">
+    <header class="bg-white shadow-md">
+        <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-dark flex items-center">
+                <i class="fa fa-check-square-o mr-2 text-primary"></i>
+                智能待办 + 便签
+            </h1>
+            <div class="flex space-x-2">
+                <button id="add-todo-btn" class="btn btn-primary flex items-center">
+                    <i class="fa fa-plus mr-1"></i> 新增待办
+                </button>
+                <button id="add-note-btn" class="btn btn-secondary flex items-center">
+                    <i class="fa fa-sticky-note mr-1"></i> 新增便签
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- 待办事项 -->
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h2 class="text-xl font-bold text-dark mb-4 flex items-center">
+                    <i class="fa fa-list-ul mr-2 text-primary"></i>
+                    待办事项
+                </h2>
+                <div id="todo-list" class="space-y-3">
+                    <!-- 待办事项将通过JavaScript动态生成 -->
+                </div>
+                <div id="empty-todo" class="text-center py-8 text-gray-500">
+                    <i class="fa fa-check-circle-o text-4xl mb-2"></i>
+                    <p>暂无待办事项，点击右上角添加</p>
+                </div>
+            </div>
+
+            <!-- 便签 -->
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h2 class="text-xl font-bold text-dark mb-4 flex items-center">
+                    <i class="fa fa-sticky-note mr-2 text-secondary"></i>
+                    便签
+                </h2>
+                <div id="note-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- 便签将通过JavaScript动态生成 -->
+                </div>
+                <div id="empty-note" class="text-center py-8 text-gray-500">
+                    <i class="fa fa-sticky-note-o text-4xl mb-2"></i>
+                    <p>暂无便签，点击右上角添加</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 新增待办模态框 -->
+    <div id="todo-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 class="text-xl font-bold text-dark mb-4">新增待办</h3>
+            <form id="todo-form">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+                    <input type="text" id="todo-title" class="input-field" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">描述</label>
+                    <textarea id="todo-description" class="input-field" rows="3"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">优先级</label>
+                        <select id="todo-priority" class="input-field">
+                            <option value="low">低</option>
+                            <option value="medium" selected>中</option>
+                            <option value="high">高</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">截止日期</label>
+                        <input type="date" id="todo-due-date" class="input-field">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">颜色</label>
+                    <div class="flex space-x-2">
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-gray-100 border-2 border-transparent hover:border-primary" data-color="#f9fafb"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-blue-100 border-2 border-transparent hover:border-primary" data-color="#dbeafe"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-green-100 border-2 border-transparent hover:border-primary" data-color="#d1fae5"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-yellow-100 border-2 border-transparent hover:border-primary" data-color="#fef3c7"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-red-100 border-2 border-transparent hover:border-primary" data-color="#fee2e2"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-purple-100 border-2 border-transparent hover:border-primary" data-color="#f3e8ff"></button>
+                    </div>
+                    <input type="hidden" id="todo-color" value="#f9fafb">
+                </div>
+                <div class="flex justify-end space-x-2">
+                    <button type="button" id="cancel-todo" class="btn bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 编辑待办模态框 -->
+    <div id="edit-todo-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 class="text-xl font-bold text-dark mb-4">编辑待办</h3>
+            <form id="edit-todo-form">
+                <input type="hidden" id="edit-todo-id">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+                    <input type="text" id="edit-todo-title" class="input-field" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">描述</label>
+                    <textarea id="edit-todo-description" class="input-field" rows="3"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">优先级</label>
+                        <select id="edit-todo-priority" class="input-field">
+                            <option value="low">低</option>
+                            <option value="medium">中</option>
+                            <option value="high">高</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">截止日期</label>
+                        <input type="date" id="edit-todo-due-date" class="input-field">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">颜色</label>
+                    <div class="flex space-x-2">
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-gray-100 border-2 border-transparent hover:border-primary" data-color="#f9fafb"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-blue-100 border-2 border-transparent hover:border-primary" data-color="#dbeafe"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-green-100 border-2 border-transparent hover:border-primary" data-color="#d1fae5"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-yellow-100 border-2 border-transparent hover:border-primary" data-color="#fef3c7"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-red-100 border-2 border-transparent hover:border-primary" data-color="#fee2e2"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-purple-100 border-2 border-transparent hover:border-primary" data-color="#f3e8ff"></button>
+                    </div>
+                    <input type="hidden" id="edit-todo-color" value="#f9fafb">
+                </div>
+                <div class="flex justify-end space-x-2">
+                    <button type="button" id="cancel-edit-todo" class="btn bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 新增便签模态框 -->
+    <div id="note-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 class="text-xl font-bold text-dark mb-4">新增便签</h3>
+            <form id="note-form">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+                    <input type="text" id="note-title" class="input-field" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">内容</label>
+                    <textarea id="note-content" class="input-field" rows="4" required></textarea>
+                </div>
+                <div class="flex justify-end space-x-2">
+                    <button type="button" id="cancel-note" class="btn bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                    <button type="submit" class="btn btn-secondary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 编辑便签模态框 -->
+    <div id="edit-note-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 class="text-xl font-bold text-dark mb-4">编辑便签</h3>
+            <form id="edit-note-form">
+                <input type="hidden" id="edit-note-id">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+                    <input type="text" id="edit-note-title" class="input-field" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">内容</label>
+                    <textarea id="edit-note-content" class="input-field" rows="4" required></textarea>
+                </div>
+                <div class="flex justify-end space-x-2">
+                    <button type="button" id="cancel-edit-note" class="btn bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                    <button type="submit" class="btn btn-secondary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // 数据存储
+        const STORAGE_KEYS = {
+            TODOS: 'todoapp_todos',
+            NOTES: 'todoapp_notes'
+        };
+
+        // 初始化数据
+        let todos = JSON.parse(localStorage.getItem(STORAGE_KEYS.TODOS) || '[]');
+        let notes = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES) || '[]');
+        let todoId = todos.length > 0 ? Math.max(...todos.map(t => t.id)) + 1 : 1;
+        let noteId = notes.length > 0 ? Math.max(...notes.map(n => n.id)) + 1 : 1;
+
+        // 保存数据到localStorage
+        function saveData() {
+            localStorage.setItem(STORAGE_KEYS.TODOS, JSON.stringify(todos));
+            localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
+        }
+
+        // 模态框控制
+        document.getElementById('add-todo-btn').addEventListener('click', function() {
+            document.getElementById('todo-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('cancel-todo').addEventListener('click', function() {
+            document.getElementById('todo-modal').classList.add('hidden');
+            document.getElementById('todo-form').reset();
+            document.getElementById('todo-color').value = '#f9fafb';
+            document.querySelectorAll('.color-option').forEach(option => {
+                option.classList.remove('border-primary');
+            });
+            document.querySelector('.color-option[data-color="#f9fafb"]').classList.add('border-primary');
+        });
+
+        document.getElementById('add-note-btn').addEventListener('click', function() {
+            document.getElementById('note-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('cancel-note').addEventListener('click', function() {
+            document.getElementById('note-modal').classList.add('hidden');
+            document.getElementById('note-form').reset();
+        });
+
+        document.getElementById('cancel-edit-note').addEventListener('click', function() {
+            document.getElementById('edit-note-modal').classList.add('hidden');
+        });
+
+        document.getElementById('cancel-edit-todo').addEventListener('click', function() {
+            document.getElementById('edit-todo-modal').classList.add('hidden');
+        });
+
+        // 颜色选择
+        document.querySelectorAll('.color-option').forEach(option => {
+            option.addEventListener('click', function() {
+                document.querySelectorAll('.color-option').forEach(opt => {
+                    opt.classList.remove('border-primary');
+                });
+                this.classList.add('border-primary');
+                document.getElementById('todo-color').value = this.getAttribute('data-color');
+            });
+        });
+
+        document.querySelectorAll('.edit-color-option').forEach(option => {
+            option.addEventListener('click', function() {
+                document.querySelectorAll('.edit-color-option').forEach(opt => {
+                    opt.classList.remove('border-primary');
+                });
+                this.classList.add('border-primary');
+                document.getElementById('edit-todo-color').value = this.getAttribute('data-color');
+            });
+        });
+
+        // 渲染待办事项
+        function renderTodos() {
+            const todoList = document.getElementById('todo-list');
+            const emptyTodo = document.getElementById('empty-todo');
+            
+            todoList.innerHTML = '';
+            
+            if (todos.length === 0) {
+                emptyTodo.classList.remove('hidden');
+            } else {
+                emptyTodo.classList.add('hidden');
+                
+                todos.forEach(todo => {
+                    const isOverdue = todo.due_date && new Date(todo.due_date) < new Date() && !todo.completed;
+                    const todoItem = document.createElement('div');
+                    todoItem.className = `todo-item bg-gray-50 rounded-lg p-4 flex items-center justify-between card-hover ${isOverdue ? 'overdue' : ''}`;
+                    todoItem.style.backgroundColor = todo.color || '#f9fafb';
+                    todoItem.innerHTML = `
+                        <div class="flex items-start">
+                            <input type="checkbox" class="todo-checkbox w-5 h-5 rounded border-gray-300 text-primary focus:ring-primary" 
+                                   ${todo.completed ? 'checked' : ''} 
+                                   data-id="${todo.id}">
+                            <div class="ml-3 flex-1">
+                                <h3 class="font-medium ${todo.completed ? 'line-through text-gray-500' : ''}">${todo.title}</h3>
+                                ${todo.description ? `<p class="text-sm text-gray-600 mt-1">${todo.description}</p>` : ''}
+                                <div class="flex items-center mt-2 text-xs text-gray-500">
+                                    <span class="inline-block px-2 py-1 rounded-full ${todo.priority == 'high' ? 'bg-danger/10 text-danger' : todo.priority == 'medium' ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'}">
+                                        ${todo.priority}
+                                    </span>
+                                    ${todo.due_date ? `<span class="ml-2 flex items-center ${isOverdue ? 'text-danger font-medium' : ''}"><i class="fa fa-calendar-o mr-1"></i>${new Date(todo.due_date).toISOString().split('T')[0]}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex space-x-2">
+                            <button class="todo-edit text-primary hover:text-primary/80 p-2 rounded-full hover:bg-primary/10" data-id="${todo.id}">
+                                <i class="fa fa-pencil text-lg"></i>
+                            </button>
+                            <button class="todo-delete text-danger hover:text-danger/80 p-2 rounded-full hover:bg-danger/10" data-id="${todo.id}">
+                                <i class="fa fa-trash-o text-lg"></i>
+                            </button>
+                        </div>
+                    `;
+                    todoList.appendChild(todoItem);
+                });
+            }
+            
+            attachTodoEventListeners();
+        }
+
+        // 渲染便签
+        function renderNotes() {
+            const noteList = document.getElementById('note-list');
+            const emptyNote = document.getElementById('empty-note');
+            
+            noteList.innerHTML = '';
+            
+            if (notes.length === 0) {
+                emptyNote.classList.remove('hidden');
+            } else {
+                emptyNote.classList.add('hidden');
+                
+                notes.forEach(note => {
+                    const noteItem = document.createElement('div');
+                    noteItem.className = 'note-item bg-yellow-50 rounded-lg p-4 card-hover relative';
+                    noteItem.innerHTML = `
+                        <button class="note-delete absolute top-2 right-2 text-gray-400 hover:text-danger" data-id="${note.id}">
+                            <i class="fa fa-times"></i>
+                        </button>
+                        <h3 class="font-medium text-dark mb-2 note-title" data-id="${note.id}">${note.title}</h3>
+                        <p class="text-sm text-gray-700 mb-2 note-content" data-id="${note.id}">${note.content}</p>
+                        <div class="text-xs text-gray-500 mt-2">
+                            编辑于: ${new Date(note.updated_at).toLocaleString()}
+                        </div>
+                    `;
+                    noteList.appendChild(noteItem);
+                });
+            }
+            
+            attachNoteEventListeners();
+        }
+
+        // 新增待办
+        document.getElementById('todo-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const title = document.getElementById('todo-title').value;
+            const description = document.getElementById('todo-description').value;
+            const priority = document.getElementById('todo-priority').value;
+            const dueDate = document.getElementById('todo-due-date').value;
+            const color = document.getElementById('todo-color').value;
+
+            const newTodo = {
+                id: todoId,
+                title: title,
+                description: description,
+                completed: false,
+                priority: priority,
+                created_at: new Date().toISOString(),
+                due_date: dueDate ? new Date(dueDate).toISOString() : null,
+                color: color
+            };
+            
+            todos.push(newTodo);
+            todoId++;
+            saveData();
+            renderTodos();
+            
+            document.getElementById('todo-modal').classList.add('hidden');
+            document.getElementById('todo-form').reset();
+            document.getElementById('todo-color').value = '#f9fafb';
+            document.querySelectorAll('.color-option').forEach(option => {
+                option.classList.remove('border-primary');
+            });
+            document.querySelector('.color-option[data-color="#f9fafb"]').classList.add('border-primary');
+        });
+
+        // 编辑待办
+        function openEditTodoModal(id, title, description, priority, dueDate, color) {
+            document.getElementById('edit-todo-id').value = id;
+            document.getElementById('edit-todo-title').value = title;
+            document.getElementById('edit-todo-description').value = description;
+            document.getElementById('edit-todo-priority').value = priority;
+            document.getElementById('edit-todo-due-date').value = dueDate ? new Date(dueDate).toISOString().split('T')[0] : '';
+            document.getElementById('edit-todo-color').value = color || '#f9fafb';
+            
+            // 重置颜色选择
+            document.querySelectorAll('.edit-color-option').forEach(option => {
+                option.classList.remove('border-primary');
+            });
+            const selectedColor = document.querySelector(`.edit-color-option[data-color="${color || '#f9fafb'}"]`);
+            if (selectedColor) {
+                selectedColor.classList.add('border-primary');
+            }
+            
+            document.getElementById('edit-todo-modal').classList.remove('hidden');
+        }
+
+        document.getElementById('edit-todo-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = parseInt(document.getElementById('edit-todo-id').value);
+            const title = document.getElementById('edit-todo-title').value;
+            const description = document.getElementById('edit-todo-description').value;
+            const priority = document.getElementById('edit-todo-priority').value;
+            const dueDate = document.getElementById('edit-todo-due-date').value;
+            const color = document.getElementById('edit-todo-color').value;
+
+            const todoIndex = todos.findIndex(todo => todo.id === id);
+            if (todoIndex !== -1) {
+                todos[todoIndex] = {
+                    ...todos[todoIndex],
+                    title: title,
+                    description: description,
+                    priority: priority,
+                    due_date: dueDate ? new Date(dueDate).toISOString() : null,
+                    color: color
+                };
+                saveData();
+                renderTodos();
+            }
+            
+            document.getElementById('edit-todo-modal').classList.add('hidden');
+        });
+
+        // 新增便签
+        document.getElementById('note-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const title = document.getElementById('note-title').value;
+            const content = document.getElementById('note-content').value;
+
+            const newNote = {
+                id: noteId,
+                title: title,
+                content: content,
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString()
+            };
+            
+            notes.push(newNote);
+            noteId++;
+            saveData();
+            renderNotes();
+            
+            document.getElementById('note-modal').classList.add('hidden');
+            document.getElementById('note-form').reset();
+        });
+
+        // 编辑便签
+        function openEditNoteModal(id, title, content) {
+            document.getElementById('edit-note-id').value = id;
+            document.getElementById('edit-note-title').value = title;
+            document.getElementById('edit-note-content').value = content;
+            document.getElementById('edit-note-modal').classList.remove('hidden');
+        }
+
+        document.getElementById('edit-note-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = parseInt(document.getElementById('edit-note-id').value);
+            const title = document.getElementById('edit-note-title').value;
+            const content = document.getElementById('edit-note-content').value;
+
+            const noteIndex = notes.findIndex(note => note.id === id);
+            if (noteIndex !== -1) {
+                notes[noteIndex] = {
+                    ...notes[noteIndex],
+                    title: title,
+                    content: content,
+                    updated_at: new Date().toISOString()
+                };
+                saveData();
+                renderNotes();
+            }
+            
+            document.getElementById('edit-note-modal').classList.add('hidden');
+        });
+
+        // 事件监听器
+        function attachTodoEventListeners() {
+            // 待办完成/未完成
+            document.querySelectorAll('.todo-checkbox').forEach(checkbox => {
+                checkbox.addEventListener('change', function() {
+                    const id = parseInt(this.getAttribute('data-id'));
+                    const todoIndex = todos.findIndex(todo => todo.id === id);
+                    if (todoIndex !== -1) {
+                        todos[todoIndex].completed = !todos[todoIndex].completed;
+                        saveData();
+                        renderTodos();
+                    }
+                });
+            });
+
+            // 编辑待办
+            document.querySelectorAll('.todo-edit').forEach(button => {
+                button.addEventListener('click', function() {
+                    const id = parseInt(this.getAttribute('data-id'));
+                    const todo = todos.find(todo => todo.id === id);
+                    if (todo) {
+                        openEditTodoModal(todo.id, todo.title, todo.description, todo.priority, todo.due_date, todo.color);
+                    }
+                });
+            });
+
+            // 删除待办
+            document.querySelectorAll('.todo-delete').forEach(button => {
+                button.addEventListener('click', function() {
+                    const id = parseInt(this.getAttribute('data-id'));
+                    if (confirm('确定要删除这个待办事项吗？')) {
+                        todos = todos.filter(todo => todo.id !== id);
+                        saveData();
+                        renderTodos();
+                    }
+                });
+            });
+        }
+
+        function attachNoteEventListeners() {
+            // 编辑便签
+            document.querySelectorAll('.note-title, .note-content').forEach(element => {
+                element.addEventListener('click', function() {
+                    const id = parseInt(this.getAttribute('data-id'));
+                    const note = notes.find(note => note.id === id);
+                    if (note) {
+                        openEditNoteModal(note.id, note.title, note.content);
+                    }
+                });
+            });
+
+            // 删除便签
+            document.querySelectorAll('.note-delete').forEach(button => {
+                button.addEventListener('click', function(e) {
+                    e.stopPropagation(); // 阻止冒泡，避免触发编辑
+                    const id = parseInt(this.getAttribute('data-id'));
+                    if (confirm('确定要删除这个便签吗？')) {
+                        notes = notes.filter(note => note.id !== id);
+                        saveData();
+                        renderNotes();
+                    }
+                });
+            });
+        }
+
+        // 拖拽排序
+        function initSortable() {
+            const todoList = document.getElementById('todo-list');
+            if (todoList) {
+                new Sortable(todoList, {
+                    animation: 150,
+                    ghostClass: 'bg-gray-200',
+                    onEnd: function(evt) {
+                        const movedTodo = todos.splice(evt.oldIndex, 1)[0];
+                        todos.splice(evt.newIndex, 0, movedTodo);
+                        saveData();
+                    }
+                });
+            }
+        }
+
+        // 检查过期任务
+        function checkOverdueTasks() {
+            renderTodos();
+        }
+
+        // 初始加载
+        document.addEventListener('DOMContentLoaded', function() {
+            renderTodos();
+            renderNotes();
+            initSortable();
+            
+            // 每分钟检查一次过期任务
+            setInterval(checkOverdueTasks, 60000);
+        });
+    </script>
+</body>
+</html>
