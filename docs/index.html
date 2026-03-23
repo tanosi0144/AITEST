@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能待办 + 便签</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4F46E5',
+                        secondary: '#EC4899',
+                        success: '#10B981',
+                        warning: '#F59E0B',
+                        danger: '#EF4444',
+                        dark: '#1E293B',
+                        light: '#F8FAFC'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .card-hover {
+                @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1;
+            }
+            .btn {
+                @apply px-4 py-2 rounded-lg font-medium transition-all duration-200;
+            }
+            .btn-primary {
+                @apply bg-primary text-white hover:bg-primary/90;
+            }
+            .btn-secondary {
+                @apply bg-secondary text-white hover:bg-secondary/90;
+            }
+            .btn-success {
+                @apply bg-success text-white hover:bg-success/90;
+            }
+            .btn-danger {
+                @apply bg-danger text-white hover:bg-danger/90;
+            }
+            .input-field {
+                @apply w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary;
+            }
+            .overdue {
+                @apply border-l-4 border-danger;
+            }
+        }
+    </style>
+</head>
+<body class="bg-light min-h-screen">
+    <header class="bg-white shadow-md">
+        <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-dark flex items-center">
+                <i class="fa fa-check-square-o mr-2 text-primary"></i>
+                智能待办 + 便签
+            </h1>
+            <div class="flex space-x-2">
+                <button id="add-todo-btn" class="btn btn-primary flex items-center">
+                    <i class="fa fa-plus mr-1"></i> 新增待办
+                </button>
+                <button id="add-note-btn" class="btn btn-secondary flex items-center">
+                    <i class="fa fa-sticky-note mr-1"></i> 新增便签
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- 待办事项 -->
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h2 class="text-xl font-bold text-dark mb-4 flex items-center">
+                    <i class="fa fa-list-ul mr-2 text-primary"></i>
+                    待办事项
+                </h2>
+                <div id="todo-list" class="space-y-3">
+                    <!-- 待办事项将通过JavaScript动态生成 -->
+                </div>
+                <div id="empty-todo" class="text-center py-8 text-gray-500">
+                    <i class="fa fa-check-circle-o text-4xl mb-2"></i>
+                    <p>暂无待办事项，点击右上角添加</p>
+                </div>
+            </div>
+
+            <!-- 便签 -->
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h2 class="text-xl font-bold text-dark mb-4 flex items-center">
+                    <i class="fa fa-sticky-note mr-2 text-secondary"></i>
+                    便签
+                </h2>
+                <div id="note-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- 便签将通过JavaScript动态生成 -->
+                </div>
+                <div id="empty-note" class="text-center py-8 text-gray-500">
+                    <i class="fa fa-sticky-note-o text-4xl mb-2"></i>
+                    <p>暂无便签，点击右上角添加</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 新增待办模态框 -->
+    <div id="todo-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 class="text-xl font-bold text-dark mb-4">新增待办</h3>
+            <form id="todo-form">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+                    <input type="text" id="todo-title" class="input-field" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">描述</label>
+                    <textarea id="todo-description" class="input-field" rows="3"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">优先级</label>
+                        <select id="todo-priority" class="input-field">
+                            <option value="low">低</option>
+                            <option value="medium" selected>中</option>
+                            <option value="high">高</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">截止日期</label>
+                        <input type="date" id="todo-due-date" class="input-field">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">颜色</label>
+                    <div class="flex space-x-2">
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-gray-100 border-2 border-transparent hover:border-primary" data-color="#f9fafb"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-blue-100 border-2 border-transparent hover:border-primary" data-color="#dbeafe"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-green-100 border-2 border-transparent hover:border-primary" data-color="#d1fae5"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-yellow-100 border-2 border-transparent hover:border-primary" data-color="#fef3c7"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-red-100 border-2 border-transparent hover:border-primary" data-color="#fee2e2"></button>
+                        <button type="button" class="color-option w-8 h-8 rounded-full bg-purple-100 border-2 border-transparent hover:border-primary" data-color="#f3e8ff"></button>
+                    </div>
+                    <input type="hidden" id="todo-color" value="#f9fafb">
+                </div>
+                <div class="flex justify-end space-x-2">
+                    <button type="button" id="cancel-todo" class="btn bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 编辑待办模态框 -->
+    <div id="edit-todo-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 class="text-xl font-bold text-dark mb-4">编辑待办</h3>
+            <form id="edit-todo-form">
+                <input type="hidden" id="edit-todo-id">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+                    <input type="text" id="edit-todo-title" class="input-field" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">描述</label>
+                    <textarea id="edit-todo-description" class="input-field" rows="3"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">优先级</label>
+                        <select id="edit-todo-priority" class="input-field">
+                            <option value="low">低</option>
+                            <option value="medium">中</option>
+                            <option value="high">高</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">截止日期</label>
+                        <input type="date" id="edit-todo-due-date" class="input-field">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">颜色</label>
+                    <div class="flex space-x-2">
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-gray-100 border-2 border-transparent hover:border-primary" data-color="#f9fafb"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-blue-100 border-2 border-transparent hover:border-primary" data-color="#dbeafe"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-green-100 border-2 border-transparent hover:border-primary" data-color="#d1fae5"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-yellow-100 border-2 border-transparent hover:border-primary" data-color="#fef3c7"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-red-100 border-2 border-transparent hover:border-primary" data-color="#fee2e2"></button>
+                        <button type="button" class="edit-color-option w-8 h-8 rounded-full bg-purple-100 border-2 border-transparent hover:border-primary" data-color="#f3e8ff"></button>
+                    </div>
+                    <input type="hidden" id="edit-todo-color" value="#f9fafb">
+                </div>
+                <div class="flex justify-end space-x-2">
+                    <button type="button" id="cancel-edit-todo" class="btn bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 新增便签模态框 -->
+    <div id="note-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 class="text-xl font-bold text-dark mb-4">新增便签</h3>
+            <form id="note-form">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+                    <input type="text" id="note-title" class="input-field" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">内容</label>
+                    <textarea id="note-content" class="input-field" rows="4" required></textarea>
+                </div>
+                <div class="flex justify-end space-x-2">
+                    <button type="button" id="cancel-note" class="btn bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                    <button type="submit" class="btn btn-secondary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 编辑便签模态框 -->
+    <div id="edit-note-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 class="text-xl font-bold text-dark mb-4">编辑便签</h3>
+            <form id="edit-note-form">
+                <input type="hidden" id="edit-note-id">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标题</label>
+                    <input type="text" id="edit-note-title" class="input-field" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">内容</label>
+                    <textarea id="edit-note-content" class="input-field" rows="4" required></textarea>
+                </div>
+                <div class="flex justify-end space-x-2">
+                    <button type="button" id="cancel-edit-note" class="btn bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                    <button type="submit" class="btn btn-secondary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // 数据存储
+        const STORAGE_KEYS = {
+            TODOS: 'todoapp_todos',
+            NOTES: 'todoapp_notes'
+        };
+
+        // 初始化数据
+        let todos = JSON.parse(localStorage.getItem(STORAGE_KEYS.TODOS) || '[]');
+        let notes = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES) || '[]');
+        let todoId = todos.length > 0 ? Math.max(...todos.map(t => t.id)) + 1 : 1;
+        let noteId = notes.length > 0 ? Math.max(...notes.map(n => n.id)) + 1 : 1;
+
+        // 保存数据到localStorage
+        function saveData() {
+            localStorage.setItem(STORAGE_KEYS.TODOS, JSON.stringify(todos));
+            localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
+        }
+
+        // 模态框控制
+        document.getElementById('add-todo-btn').addEventListener('click', function() {
+            document.getElementById('todo-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('cancel-todo').addEventListener('click', function() {
+            document.getElementById('todo-modal').classList.add('hidden');
+            document.getElementById('todo-form').reset();
